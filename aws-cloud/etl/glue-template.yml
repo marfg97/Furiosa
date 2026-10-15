@@ -1,0 +1,148 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Furiosa - Glue ETL Jobs (Stack independiente)'
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: Furiosa
+    Description: Prefijo para los recursos del proyecto.
+
+  S3BucketName:
+    Type: String
+    Default: furiosa-data-0454
+    Description: Bucket donde están los scripts de Glue.
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # Rol de Glue con permisos para DynamoDB, S3 y Lambda
+  # ---------------------------------------------------------------------------
+  GlueExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-glue-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: glue.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole
+      Policies:
+        - PolicyName: FuriosaGluePolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub 'arn:aws:s3:::${S3BucketName}'
+                  - !Sub 'arn:aws:s3:::${S3BucketName}/*'
+              - Effect: Allow
+                Action:
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                Resource:
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}_Telemetry_Raw'
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}_Sessions'
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}_Session_State'
+                  - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}_Maintenance'
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource:
+                  - !Sub 'arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:L3_maintenance_predict'
+
+  # ---------------------------------------------------------------------------
+  # Glue Job G1: raw → stage
+  # ---------------------------------------------------------------------------
+  G1RawToStageJob:
+    Type: AWS::Glue::Job
+    Properties:
+      Name: !Sub '${ProjectName}-G1-raw-to-stage'
+      Role: !GetAtt GlueExecutionRole.Arn
+      Description: Lee raw de DynamoDB, calcula métricas de stage, exporta a S3.
+      GlueVersion: '4.0'
+      Command:
+        Name: pythonshell
+        ScriptLocation: !Sub 's3://${S3BucketName}/glue-scripts/G1_raw_to_stage.py'
+        PythonVersion: '3'
+      DefaultArguments:
+        '--job-language': python
+        '--bucket': !Ref S3BucketName
+        '--l3_function': 'L3_maintenance_predict'
+        '--enable-job-insights': 'false'
+      MaxCapacity: 0.0625
+      Timeout: 30
+      Tags:
+        Project: !Ref ProjectName
+
+  # ---------------------------------------------------------------------------
+  # Glue Job G2: stage → ml features
+  # ---------------------------------------------------------------------------
+  G2StageToMlJob:
+    Type: AWS::Glue::Job
+    Properties:
+      Name: !Sub '${ProjectName}-G2-stage-to-ml'
+      Role: !GetAtt GlueExecutionRole.Arn
+      Description: Lee sesiones de S3 stage, construye feature vectors para SageMaker.
+      GlueVersion: '4.0'
+      Command:
+        Name: pythonshell
+        ScriptLocation: !Sub 's3://${S3BucketName}/glue-scripts/G2_stage_to_ml.py'
+        PythonVersion: '3'
+      DefaultArguments:
+        '--job-language': python
+        '--bucket': !Ref S3BucketName
+        '--enable-job-insights': 'false'
+      MaxCapacity: 0.0625
+      Timeout: 30
+      Tags:
+        Project: !Ref ProjectName
+
+  # ---------------------------------------------------------------------------
+  # Glue Job G3: retrain models
+  # ---------------------------------------------------------------------------
+  G3RetrainModelsJob:
+    Type: AWS::Glue::Job
+    Properties:
+      Name: !Sub '${ProjectName}-G3-retrain-models'
+      Role: !GetAtt GlueExecutionRole.Arn
+      Description: Reentrena los 7 modelos XGBoost con los features más recientes.
+      GlueVersion: '4.0'
+      Command:
+        Name: pythonshell
+        ScriptLocation: !Sub 's3://${S3BucketName}/glue-scripts/G3_retrain_models.py'
+        PythonVersion: '3'
+      DefaultArguments:
+        '--job-language': python
+        '--bucket': !Ref S3BucketName
+        '--enable-job-insights': 'false'
+      MaxCapacity: 0.0625
+      Timeout: 60
+      Tags:
+        Project: !Ref ProjectName
+
+Outputs:
+  GlueRoleArn:
+    Description: ARN del rol de Glue
+    Value: !GetAtt GlueExecutionRole.Arn
+
+  G1JobName:
+    Description: Nombre del Glue Job G1
+    Value: !Ref G1RawToStageJob
+
+  G2JobName:
+    Description: Nombre del Glue Job G2
+    Value: !Ref G2StageToMlJob
+
+  G3JobName:
+    Description: Nombre del Glue Job G3
+    Value: !Ref G3RetrainModelsJob

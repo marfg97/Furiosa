@@ -1,0 +1,51 @@
+name: Deploy Glue Scripts to S3
+
+on:
+  push:
+    branches: [ "etl" ]
+    paths:
+      - 'aws-cloud/etl/**'
+      - '.github/workflows/deploy-glue-scripts.yml'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          aws-region: us-east-1
+          audience: sts.amazonaws.com
+
+      - name: Upload Glue scripts to S3
+        run: |
+          S3_BUCKET="furiosa-data-0454"
+          S3_PREFIX="glue-scripts"
+          
+          echo "📦 Subiendo scripts de Glue a s3://${S3_BUCKET}/${S3_PREFIX}/"
+          
+          for script in aws-cloud/etl/*.py; do
+            if [ -f "$script" ]; then
+              filename=$(basename "$script")
+              echo "  → Subiendo $filename"
+              aws s3 cp "$script" "s3://${S3_BUCKET}/${S3_PREFIX}/${filename}" \
+                --region us-east-1
+            fi
+          done
+          
+          echo "✅ Scripts subidos correctamente"
+          aws s3 ls "s3://${S3_BUCKET}/${S3_PREFIX}/" --region us-east-1
+
+      - name: Verify upload
+        run: |
+          echo "=== Contenido de s3://furiosa-data-0454/glue-scripts/ ==="
+          aws s3 ls s3://furiosa-data-0454/glue-scripts/ --recursive --region us-east-1
