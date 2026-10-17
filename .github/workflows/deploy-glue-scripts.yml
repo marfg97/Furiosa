@@ -2,7 +2,7 @@ name: Deploy Glue Scripts to S3
 
 on:
   push:
-    branches: [ "etl" ]
+    branches: [ "main","etl" ]
     paths:
       - 'aws-cloud/etl/**'
       - '.github/workflows/deploy-glue-scripts.yml'

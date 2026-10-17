@@ -52,7 +52,7 @@ dynamodb      = boto3.resource("dynamodb", region_name=REGION)
 s3_client     = boto3.client("s3",         region_name=REGION)
 lambda_client = boto3.client("lambda",     region_name=REGION)
 
-TABLE_RAW      = dynamodb.Table("Furiosa_Telemetry")
+TABLE_RAW      = dynamodb.Table("Furiosa_Telemetry_Raw")
 TABLE_SESSIONS = dynamodb.Table("Furiosa_Sessions")
 
 # ─── 1. Leer datos raw de la sesión ──────────────────────────

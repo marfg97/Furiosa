@@ -2,7 +2,7 @@ name: Deploy Glue Stack
 
 on:
   push:
-    branches: [ "etl" ]
+    branches: [ "main","etl" ]
     paths:
       - 'aws-cloud/etl/glue-template.yaml'
       - '.github/workflows/deploy-glue-stack.yml'
