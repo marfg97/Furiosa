@@ -286,7 +286,7 @@ def lambda_handler(event, context):
             alert = check_threshold(device_id, metric, float(value))
             if alert:
                 alerts.append(alert)
-                save_alert(device_id, alert, timestamp)
+                # save_alert(device_id, alert, timestamp)
                 dispatch_alert(device_id, alert)
         except (ValueError, TypeError) as e:
             print(f"Valor inválido para {metric}: {value} ({e})")
@@ -295,7 +295,7 @@ def lambda_handler(event, context):
     anomalies = detect_anomalies(event, prev_state)
     for anomaly in anomalies:
         alerts.append(anomaly)
-        save_alert(device_id, anomaly, timestamp)
+        # save_alert(device_id, anomaly, timestamp)
         dispatch_alert(device_id, anomaly)
 
     # 3. Actualizar estado del dispositivo

@@ -2,7 +2,7 @@ name: Deploy CloudFormation Stack
 
 on:
   push:
-    branches: [ "infra-cloud" ]
+    branches: ["main", "infra-cloud" ]
     paths:
       - 'aws-cloud/cloud-formation/template.yaml'
       - '.github/workflows/deploy-infra.yml'
